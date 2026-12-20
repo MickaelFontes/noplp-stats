@@ -1,5 +1,27 @@
 {
     "conventionalCommits.autoCommit": false,
+    "conventionalCommits.scopes": [
+        "about",
+        "app",
+        "category",
+        "ci",
+        "data",
+        "dependencies",
+        "deploy",
+        "devcontainer",
+        "docs",
+        "global",
+        "lyrics",
+        "my-stats",
+        "pages",
+        "repo",
+        "scrapper",
+        "singer",
+        "song",
+        "tests",
+        "training/type",
+        "training/yes-no"
+    ],
     "git.autofetch": true,
     "pylint.args": [
         "--rcfile=${workspaceFolder}/.pylintrc"
