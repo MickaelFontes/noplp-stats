@@ -6,7 +6,7 @@ import dash
 import dash_bootstrap_components as dbc
 import plotly.express as px
 from dash import Input, Output, callback, dcc, html, clientside_callback
-from pages.colors import CHART_COLORS, category_label
+from pages.colors import CHART_COLORS, category_labels
 from pages.utils import (
     extract_and_format_lyrics,
     filter_date,
@@ -157,10 +157,9 @@ def update_figure(song_name, date_range):
     graph_df = graph_df.groupby(by=["name", "category", "points"], as_index=False)[
         "date"
     ].count()
-    graph_df["color_label"] = [
-        category_label(category, points)
-        for category, points in zip(graph_df["category"], graph_df["points"])
-    ]
+    graph_df["color_label"] = category_labels(
+        graph_df["category"], graph_df["points"]
+    )
     fig = px.histogram(
         data_frame=graph_df,
         x="category",
@@ -199,10 +198,7 @@ def update_timeline(song_name):
     graph_df.insert(5, "nb", 1)
     # fix view VS copy
     graph_df = graph_df.astype({"points": "string"})
-    graph_df["category"] = [
-        category_label(category, points)
-        for category, points in zip(graph_df["category"], graph_df["points"])
-    ]
+    graph_df["category"] = category_labels(graph_df["category"], graph_df["points"])
     fig = px.scatter(
         graph_df,
         x=graph_df["date"],

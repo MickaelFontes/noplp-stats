@@ -1,4 +1,4 @@
-from pages.colors import CHART_COLORS, POINT_COLORS, category_label
+from pages.colors import CHART_COLORS, POINT_COLORS, category_label, category_labels
 
 
 def test_point_colors_are_shared_by_chart_labels():
@@ -18,3 +18,7 @@ def test_category_label_is_stable_for_points_and_special_categories():
     assert category_label("Points", "30.0") == "30 Points"
     assert category_label("Maestro", -1) == "Maestro"
     assert category_label("Même chanson", -1) == "Même chanson"
+    assert category_labels(["Points", "Maestro"], [30, -1]) == [
+        "30 Points",
+        "Maestro",
+    ]

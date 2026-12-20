@@ -63,3 +63,11 @@ def category_label(category: str, points) -> str:
         if normalized_points != -1:
             return f"{normalized_points} Points"
     return category
+
+
+def category_labels(categories, points_values):
+    """Build stable chart labels for paired categories and points values."""
+    return [
+        category_label(category, points)
+        for category, points in zip(categories, points_values)
+    ]
