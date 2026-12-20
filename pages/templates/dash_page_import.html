@@ -9,5 +9,8 @@
 {% if request.endpoint == 'training_yes_no' %}
 <script defer src="{{ url_for('static', filename='js/training_yes_no.js') }}"></script>
 {% endif %}
+{% if request.endpoint == 'training_type' %}
+<script defer src="{{ url_for('static', filename='js/training_type.js') }}"></script>
+{% endif %}
 
 {% endblock %}

@@ -1,12 +1,11 @@
 """Training page to guess songs lyrics, step-by-step interactive version."""
 
-import json
 from urllib.parse import unquote
 
 import dash
 import dash_bootstrap_components as dbc
 from dash import Input, Output, callback, html, dcc, clientside_callback
-from pages.utils import get_song_dropdown_menu, return_lyrics_df, song_exists
+from pages.utils import get_song_dropdown_menu, serialize_song_lyrics, song_exists
 
 PAGE_PATH = "/training/yes_no"
 
@@ -80,17 +79,7 @@ clientside_callback(
 )
 def load_selected_song_lyrics(song_title):
     """Send only the selected song's lyrics to the browser."""
-    if not song_title:
-        return ""
-    lyrics_df = return_lyrics_df()
-    lyrics_rows = lyrics_df[lyrics_df["name"] == song_title]
-    if lyrics_rows.empty:
-        return json.dumps(
-            {"song_title": song_title, "error": "Paroles non disponibles."},
-            ensure_ascii=False,
-        )
-    lines = lyrics_rows["lyrics"].values[0].split("\\n")
-    return json.dumps({"song_title": song_title, "lines": lines}, ensure_ascii=False)
+    return serialize_song_lyrics(song_title, include_lines=True)
 
 
 @callback(
