@@ -37,7 +37,7 @@ class Scrapper:
     def __init__(
         self,
         singer_required: bool = False,
-        ratelimit: AsyncLimiter = AsyncLimiter(1, 0.03),
+        ratelimit: AsyncLimiter = AsyncLimiter(1, 1),
     ) -> None:
         self._title = ""
         self._data = {}
@@ -78,7 +78,7 @@ class Scrapper:
         Returns:
             song (Song): Song instance with the data obtained from the API
         """
-        # Retry logic: up to 3 attempts with a short delay between tries
+        # Retry logic: up to 3 attempts with an increasing delay between tries
         last_exc: str | None = None
         for attempt in range(1, 4):
             try:
@@ -97,7 +97,7 @@ class Scrapper:
                 last_exc = str(e)
 
             if attempt < 3:
-                await asyncio.sleep(5)
+                await asyncio.sleep(5 * 2 ** (attempt - 1))
         else:
             # all attempts failed
             raise ScrapperGetPageError(
@@ -157,7 +157,8 @@ class Scrapper:
         # Extract singer from the source field
         if (
             regex_search := re.search(
-                r"(?:Auteur|Interprète)\w*\s{0,1}:\s{0,1}(.*)", source
+                r"(?:^|\n)[ \t]*(?:Auteur|Interprète)\w*(?::[ \t]*|[ \t]+)([^\n]*)",
+                source,
             )
         ) is not None:
             singer = regex_search.group(1)
