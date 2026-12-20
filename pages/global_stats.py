@@ -9,6 +9,7 @@ import dash_bootstrap_components as dbc
 import plotly.express as px
 from dash import Input, Output, callback, ctx, dcc, html
 
+from pages.colors import CHART_COLORS
 from pages.utils import (
     compare_to_global,
     download_name,
@@ -69,7 +70,13 @@ def update_figure(date_range, nb_songs):
     graph_df = graph_df.sort_values(by=["date"], ascending=False)
     graph_df = filter_top_songs(graph_df, nb_songs)
     to_store = graph_df.to_csv(index=False, sep=";")
-    fig = px.histogram(data_frame=graph_df, x="name", y="date", color="category")
+    fig = px.histogram(
+        data_frame=graph_df,
+        x="name",
+        y="date",
+        color="category",
+        color_discrete_map=CHART_COLORS,
+    )
     fig.update_layout(
         height=500,
         xaxis={"categoryorder": "total descending", "title": "Chanson"},

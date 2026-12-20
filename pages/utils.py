@@ -8,6 +8,7 @@ from functools import reduce
 import pandas as pd
 import plotly.express as px
 from dash import dcc, html
+from pages.colors import CHART_COLORS
 
 df = pd.read_csv("data/db_songs.csv", index_col=None)
 df["date"] = pd.to_datetime(df["date"])
@@ -324,6 +325,7 @@ def return_coverage_figure():
         x="rank",
         y="coverage",
         color="category",
+        color_discrete_map=CHART_COLORS,
         hover_data={"name": True, "rank": True, "coverage": True, "category": True},
     )
     fig.update_layout(

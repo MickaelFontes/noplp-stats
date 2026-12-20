@@ -5,6 +5,7 @@ import dash
 import dash_bootstrap_components as dbc
 import plotly.express as px
 from dash import Input, Output, callback, dcc, html, clientside_callback
+from pages.colors import CHART_COLORS, category_labels
 from pages.utils import filter_date, filter_singer, get_date_range_object, get_singers, singer_exists
 
 PAGE_PATH = "/singer"
@@ -110,10 +111,15 @@ def update_figure(singer_name, date_range):
     graph_df = filter_date(date_range)
     graph_df = graph_df[graph_df["singer"] == singer_name]
     graph_df = graph_df.astype({"points": "string"})
-    graph_df["category"] = graph_df.category + " " + graph_df.points
-    graph_df["category"] = graph_df["category"].str.replace(" -1", "")
+    graph_df["category"] = category_labels(graph_df["category"], graph_df["points"])
     graph_df = graph_df.groupby(by=["name", "category"], as_index=False)["date"].count()
-    fig = px.histogram(data_frame=graph_df, x="name", y="date", color="category")
+    fig = px.histogram(
+        data_frame=graph_df,
+        x="name",
+        y="date",
+        color="category",
+        color_discrete_map=CHART_COLORS,
+    )
     fig.update_layout(height=500, xaxis={"categoryorder": "total descending",
                       "title": "Chanson"}, yaxis={"title": "Nombre d'apparitions"},
                       legend={"title": {"text": "Catégorie"}})
@@ -155,8 +161,7 @@ def update_timeline(singer_name):
     graph_df.insert(5, "nb", 1)
     # fix view VS copy
     graph_df = graph_df.astype({"points": "string"})
-    graph_df["category"] = graph_df.points + " " + graph_df.category
-    graph_df["category"] = graph_df["category"].str.replace("-1 ", "")
+    graph_df["category"] = category_labels(graph_df["category"], graph_df["points"])
     fig = px.scatter(
         graph_df,
         x=graph_df["date"],
@@ -168,6 +173,7 @@ def update_timeline(singer_name):
             "points": False,
             "category": True,
         },
+        color_discrete_map=CHART_COLORS,
     )
     fig.update_xaxes(showgrid=True, ticklabelmode="instant", dtick="M12")
     fig.update_layout(
