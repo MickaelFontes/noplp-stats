@@ -29,7 +29,7 @@ def test_yes_no_training_runs_in_browser(browser, live_server):
 
     for expected_line in non_empty_lines[:3]:
         wait.until(
-            lambda driver: driver.find_element(
+            lambda driver, expected_line=expected_line: driver.find_element(
                 By.CSS_SELECTOR, "#training-step h2"
             ).text
             == expected_line.lstrip("¤").strip()
