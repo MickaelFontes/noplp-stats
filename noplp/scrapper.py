@@ -157,7 +157,8 @@ class Scrapper:
         # Extract singer from the source field
         if (
             regex_search := re.search(
-                r"(?:^|\n)[ \t]*(?:Auteur|Interprète)\w*(?::[ \t]*|[ \t]+)([^\n]*)",
+                r"(?:^|\n|\]\])[ \t]*(?:Auteur|Interprète)\w*"
+                r"(?:[ \t]*:[ \t]*|[ \t]+)([^\n]*)",
                 source,
             )
         ) is not None:
