@@ -142,7 +142,12 @@ def update_figure2(date_range, category_value, points_selector, nb_songs):
         graph2_df = graph2_df.groupby(by=["name"], as_index=False)["date"].count()
         graph2_df = filter_top_songs(graph2_df, nb_songs)
         to_store = graph2_df.to_csv(index=False, sep=";")
-        fig2 = px.histogram(data_frame=graph2_df, x="name", y="date")
+        fig2 = px.histogram(
+            data_frame=graph2_df,
+            x="name",
+            y="date",
+            color_discrete_sequence=[CHART_COLORS[category_value]],
+        )
     list_songs = graph2_df["name"].to_list()
     out_child = compare_to_global(date_range, list_songs)
     fig2.update_layout(
