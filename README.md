@@ -18,6 +18,15 @@ General statistics about *N'oubliez Pas Les Paroles*, including:
   * NOPLP Fandom lyrics, checked on the show (when available)
 * Training playground: write the song lyrics to learn them or check your knowledge (match against NOPLP Fandom lyrics)
 
+## Graph color convention
+
+Chart colors are defined centrally in `pages/colors.py`. Point categories keep
+the same blue hue in progressively darker shades for 10, 20, 30, 40, and 50
+points. Other game categories use separate hues (for example, orange for
+`Maestro` and purple for `Même chanson`) so category identity remains distinct.
+Add a new category or point label to `CATEGORY_COLORS` or `CHART_COLORS`; do not
+use a one-off Plotly palette in a page.
+
 ## Screenshots
 
 ### Global statistics page

@@ -6,5 +6,11 @@
 <div class="section-card rounded-4 p-lg-5 pb-4">
 {{ app_dash|safe }}
 </div>
+{% if request.endpoint == 'training_yes_no' %}
+<script defer src="{{ url_for('static', filename='js/training_yes_no.js') }}"></script>
+{% endif %}
+{% if request.endpoint == 'training_type' %}
+<script defer src="{{ url_for('static', filename='js/training_type.js') }}"></script>
+{% endif %}
 
 {% endblock %}
