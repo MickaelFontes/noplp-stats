@@ -4,12 +4,14 @@ import argparse
 import asyncio
 import json
 import time
+from datetime import timedelta
 from random import sample
 from urllib import parse
 
 import aiohttp
 import pandas as pd
 import requests
+from aiolimiter import AsyncLimiter
 from requests.exceptions import ReadTimeout
 
 from noplp.exceptions import (
@@ -20,7 +22,20 @@ from noplp.exceptions import (
     ScrapperTypePageError,
 )
 from noplp.scrapper import Scrapper
+from noplp.song import Song
 from pages.utils import filter_date, get_time_limits
+
+
+def print_scrapping_progress(completed: int, total: int, started_at: float) -> None:
+    """Print scrape progress and estimate remaining time from current throughput."""
+    elapsed = time.monotonic() - started_at
+    eta_seconds = elapsed * (total - completed) / completed
+    eta = timedelta(seconds=round(eta_seconds))
+    print(
+        f"Scrapping progress: {completed}/{total} pages "
+        f"({completed / total:.0%}), ETA {eta}",
+        flush=True,
+    )
 
 
 async def global_scrapping(test: bool) -> pd.DataFrame:
@@ -36,15 +51,17 @@ async def global_scrapping(test: bool) -> pd.DataFrame:
     for common_song_page in common_song_pages:
         full_page_list += get_all_page_list(common_song_page, test=False)
     full_page_list = list(set(full_page_list))
-    all_songs = []
-    scrap = Scrapper(singer_required=True)
+    all_songs: list[Song] = []
+    ratelimit = AsyncLimiter(5, 1)
 
     # Remove problematic and irrelevant songs
     if "Les feuilles mortes" in full_page_list:
         full_page_list.remove("Les feuilles mortes")
 
     # Scrapping all.
-    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30)) as session:
+    async with aiohttp.ClientSession(
+        timeout=aiohttp.ClientTimeout(total=30)
+    ) as session:
         tasks = []
         if test:
             full_page_list = sample(full_page_list, 150)
@@ -55,12 +72,18 @@ async def global_scrapping(test: bool) -> pd.DataFrame:
             ]
             full_page_list = list(set(full_page_list))
 
+        total_pages = len(full_page_list)
+        started_at = time.monotonic()
+        print(f"Scrapping {total_pages} pages.", flush=True)
         for page in full_page_list:
             task = asyncio.create_task(
-                individual_song_scrap(scrap, page, session, all_songs)
+                individual_song_scrap(page, session, all_songs, ratelimit)
             )
             tasks.append(task)
-        await asyncio.gather(*tasks)
+        for completed, task in enumerate(asyncio.as_completed(tasks), start=1):
+            await task
+            if completed == 1 or completed % 25 == 0 or completed == total_pages:
+                print_scrapping_progress(completed, total_pages, started_at)
 
     # Saving scrapped data.
     real_songs = []
@@ -84,7 +107,7 @@ async def global_scrapping(test: bool) -> pd.DataFrame:
         }
     )
     songs_df["date"] = pd.to_datetime(songs_df["date"])
-    songs_df.sort_values(ascending=True, by=["name", "singer", "date"], inplace=True)
+    songs_df = songs_df.sort_values(ascending=True, by=["name", "singer", "date"])
     songs_df.to_csv("data/db_songs.csv", index=False)
     lyrics_df = pd.DataFrame(
         {
@@ -93,25 +116,29 @@ async def global_scrapping(test: bool) -> pd.DataFrame:
             "lyrics": [song.lyrics.replace("\n", "\\n") for song in real_songs],
         }
     )
-    lyrics_df.sort_values(ascending=True, by=["name", "singer"], inplace=True)
+    lyrics_df = lyrics_df.sort_values(ascending=True, by=["name", "singer"])
     lyrics_df.to_csv("data/db_lyrics.csv", index=False)
 
 
 async def individual_song_scrap(
-    scrap: Scrapper, title: str, session: aiohttp.ClientSession, all_songs: pd.DataFrame
+    title: str,
+    session: aiohttp.ClientSession,
+    all_songs: list[Song],
+    ratelimit: AsyncLimiter,
 ) -> None:
     """scrap a song page to create a Song
 
     Args:
-        scrap (Scrapper): Scrapper object
         title (str): name of the song page URL
         session (aiohttp.ClientSession): HTTP client session
-        all_songs (pd.Dataframe): Dataframe where song is added
+        all_songs (list[Song]): Songs parsed from the wiki pages
+        ratelimit (AsyncLimiter): Shared request rate limiter
 
     Returns:
         None: nothing.
     """
     page_url = parse.quote(title, safe="")
+    scrap = Scrapper(singer_required=True, ratelimit=ratelimit)
     try:
         song = await scrap.get_song(page_url, session)
     except ScrapperTypePageError:
@@ -215,12 +242,12 @@ def return_df_cumsum_category(songs_df: pd.DataFrame, category: str) -> pd.DataF
         .count()
         .sort_values(by=["date"], ascending=False)
     )
-    songs_ranking.drop_duplicates(inplace=True)
+    songs_ranking = songs_ranking.drop_duplicates()
     # 2: Calculate denopminator (date, emissions)
     denominator_df = same_base_df.groupby(by=["date", "emissions"], as_index=False)[
         "singer"
     ].count()
-    denominator_df.drop_duplicates(inplace=True)
+    denominator_df = denominator_df.drop_duplicates()
     denominator = len(denominator_df)
     # 3: For each song, merge first selected songs (remove duplicates)
     #    and compute coverage against all other songs
@@ -270,7 +297,7 @@ def compute_cumulative_graph() -> None:
         by=["name", "category"]
     ).to_csv("data/global_ranking.csv", index=False)
     graph_all = pd.concat([graph_maestro, graph_50, graph_40, graph_30, graph_meme])
-    graph_all.sort_values(by=["category", "rank"], inplace=True)
+    graph_all = graph_all.sort_values(by=["category", "rank"])
     graph_all.to_csv("data/coverage_graph.csv", index=False)
 
 

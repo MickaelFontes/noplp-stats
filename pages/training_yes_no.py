@@ -1,13 +1,11 @@
 """Training page to guess songs lyrics, step-by-step interactive version."""
 
-import re
-from datetime import datetime
 from urllib.parse import unquote
 
 import dash
 import dash_bootstrap_components as dbc
-from dash import Input, Output, State, callback, html, dcc, clientside_callback
-from pages.utils import get_song_dropdown_menu, return_lyrics_df, song_exists
+from dash import Input, Output, callback, html, dcc, clientside_callback
+from pages.utils import get_song_dropdown_menu, serialize_song_lyrics, song_exists
 
 PAGE_PATH = "/training/yes_no"
 
@@ -28,10 +26,7 @@ dash.register_page(
     title=title,
 )
 
-INITIAL_INTRO = 3
 
-
-# Update layout to accept song_title
 def layout(song_title=None, **_):
     song_title = unquote(song_title) if song_title else None
     return dbc.Container(
@@ -43,11 +38,11 @@ def layout(song_title=None, **_):
                 song_title, component_id="dropdown-song-training-yes-no"
             ),
             html.Hr(),
-            dcc.Store(id="training-state", data={}),
-            dcc.Store(
-                id="user-training-stats", storage_type="local"
-            ),  # New store for stats
-            html.Div(id="training-step"),
+            dcc.Store(id="user-training-stats", storage_type="local"),
+            html.Div(
+                id="training-step",
+                **{"data-lyrics": "", "data-training-stats": "[]"},
+            ),
         ],
         style={"marginTop": 20},
     )
@@ -66,405 +61,25 @@ clientside_callback(
     Input("dropdown-song-training-yes-no", "value"),
 )
 
-# --- Helper functions ---
 
-
-def get_lyrics_lines(song_title):
-    """Return lyrics as a list of lines, preserving empty lines."""
-    lyrics_df = return_lyrics_df()
-    raw_lyrics = lyrics_df[lyrics_df["name"] == song_title]["lyrics"].values[0]
-    return raw_lyrics.split("\\n")
-
-
-def mask_line(line, show_first_letter=False):
-    """Mask words in a line, splitting contractions for French lyrics."""
-    # Split on spaces and apostrophes followed by a letter (e.g. s'est -> s' est)
-    words = re.findall(r"\b\w+'|\w+|\w+'\w+|\w+'", line)
-    split_words = []
-    for w in words:
-        if re.match(r"^\w+'\w+", w):
-            parts = re.split(r"(')", w)
-            if len(parts) >= 3:
-                split_words.append(parts[0] + parts[1])
-                split_words.append(parts[2])
-            else:
-                split_words.append(w)
-        else:
-            split_words.append(w)
-    if show_first_letter:
-        return " ".join(
-            [
-                (
-                    w
-                    if w.endswith("'") and len(w) == 2
-                    else w[0] + ("_" * 4) if len(w) > 1 else w
-                )
-                for w in split_words
-            ]
-        )
-    return " ".join(["_" * 4 for w in split_words])
-
-
-def get_non_empty_indices(lines):
-    """Return indices of non-empty lines."""
-    return [i for i, line in enumerate(lines) if not is_blank(line)]
-
-
-def is_blank(line):
-    """Return True when a line is empty or only whitespace.
-
-    Centralizes the definition of blank/empty lines.
+clientside_callback(
     """
-    if not line:
-        return True
-    return not bool(line.strip().strip("¤"))
-
-
-def render_guess_line(line, step, intro_count, state, is_intro=False):
-    """Render a single line either as intro (revealed) or guessing (masked/revealed).
-
-    The caller selects a precomputed non-empty `line` and passes `is_intro=True`
-    when this comes from the intro stage (so the renderer doesn't need to know
-    which stage called it).
-    """
-    display_line = line.lstrip("¤").strip() if line.startswith("¤") else line
-    style = {"fontWeight": "bold"} if line.startswith("¤") else {}
-    # Back button available when we're past the initial intro lines
-    can_go_back = step > intro_count
-
-    if is_intro:
-        return dbc.Card(
-            dbc.CardBody(
-                [
-                    html.H2(display_line, style=style),
-                    html.Div(
-                        [
-                            dbc.Button(
-                                "Suivant",
-                                id={"type": "reveal-btn", "index": step},
-                                n_clicks=0,
-                                color="primary",
-                                className="mt-3",
-                            )
-                        ],
-                        className="d-flex justify-content-center",
-                    ),
-                ],
-                class_name="pt-3 p-2 p-lg-3",
-            )
-        )
-
-    if not bool(state.get("revealed")):
-        masked = mask_line(display_line, state.get("show_first_letter", False))
-        right_btns = []
-        if not state.get("show_first_letter"):
-            right_btns.append(
-                dbc.Button(
-                    "Initiales",
-                    id={"type": "first-letter-btn", "index": step},
-                    n_clicks=0,
-                    color="secondary",
-                    className="me-2",
-                )
-            )
-        right_btns.append(
-            dbc.Button(
-                "Montrer la ligne",
-                id={"type": "reveal-btn", "index": step},
-                n_clicks=0,
-                color="primary",
-            )
-        )
-
-        left = []
-        if can_go_back:
-            left.append(
-                dbc.Button(
-                    "<-",
-                    id={"type": "back-btn", "index": step},
-                    n_clicks=0,
-                    color="secondary",
-                )
-            )
-
-        return dbc.Card(
-            dbc.CardBody(
-                [
-                    html.H2(masked, style=style),
-                    html.Div(
-                        [
-                            html.Div(left, className="d-flex"),
-                            html.Div(
-                                right_btns, className="d-flex justify-content-end"
-                            ),
-                        ],
-                        className="mt-3 d-flex justify-content-between flex-wrap gap-2 align-items-center",
-                    ),
-                ],
-                class_name="pt-3 pt-3 p-2 p-lg-3",
-            )
-        )
-
-    left = []
-    if can_go_back:
-        left.append(
-            dbc.Button(
-                "<-",
-                id={"type": "back-btn", "index": step},
-                n_clicks=0,
-                color="secondary",
-            )
-        )
-
-    return dbc.Card(
-        dbc.CardBody(
-            [
-                html.H2(display_line, style=style),
-                html.Div(
-                    [
-                        html.Div(left, className="d-flex"),
-                        html.Div(
-                            [
-                                dbc.Button(
-                                    "Non",
-                                    id={"type": "dont-know-btn", "index": step},
-                                    n_clicks=0,
-                                    color="danger",
-                                    className="me-2 flex-shrink-0",
-                                ),
-                                dbc.Button(
-                                    "Oui",
-                                    id={"type": "know-btn", "index": step},
-                                    n_clicks=0,
-                                    color="success",
-                                    className="flex-shrink-0",
-                                ),
-                            ],
-                            className="d-flex justify-content-end",
-                        ),
-                    ],
-                    className="mt-3 d-flex justify-content-between flex-wrap gap-2 align-items-center",
-                ),
-            ],
-            class_name="pt-3 pt-3 p-2 p-lg-3",
-        )
-    )
-
-
-def render_final(lines, state):
-    """Render the final lyrics with highlights."""
-    non_empty = get_non_empty_indices(lines)
-    intro_count = INITIAL_INTRO if len(non_empty) > INITIAL_INTRO else 0
-    guess_indices = non_empty[intro_count:]
-    children, guessed_idx = [], 0
-    for i, line in enumerate(lines):
-        display_line = line.lstrip("¤").strip() if line.startswith("¤") else line
-        style = {"fontWeight": "bold"} if line.startswith("¤") else {}
-        if i in guess_indices and guessed_idx < len(state["results"]):
-            if not state["results"][guessed_idx]:
-                style["color"] = "red"
-            guessed_idx += 1
-        children.append(
-            html.Br() if is_blank(line) else html.Div(display_line, style=style)
-        )
-    return dbc.Card(
-        [
-            html.H4("Résultat final"),
-            html.Div(
-                style={"display": "flex", "justify-content": "center"},
-                children=[html.Div(children)],
-            ),
-        ],
-        body=True,
-    )
-
-
-# --- Main callback ---
-@callback(
-    Output("training-state", "data"),
-    Output("training-step", "children"),
-    Input("dropdown-song-training-yes-no", "value"),
-    Input("training-state", "data"),
-    running=[
-        (
-            Output("training-step", "style"),
-            {"pointerEvents": "none", "opacity": 1},
-            {"pointerEvents": "auto", "opacity": 1},
-        )
-    ],
-)
-def training_step(song_title, state):
-    if not state or state.get("song_title") != song_title:
-        lines = get_lyrics_lines(song_title) if song_title else []
-        state = {
-            "song_title": song_title,
-            "lines": lines,
-            "step": 0,
-            "show_first_letter": False,
-            "revealed": False,
-            "results": [],
-            "finished": False,
-        }
-    if state.get("finished"):
-        return state, render_final(state["lines"], state)
-    step = state["step"]
-    lines = state["lines"]
-    non_empty = get_non_empty_indices(lines)
-    intro_count = INITIAL_INTRO if len(non_empty) > INITIAL_INTRO else 0
-
-    # If the current step addresses a non-empty line, render it. For the
-    # first `intro_count` non-empty lines we show them revealed (intro stage).
-    if step < len(non_empty):
-        idx = non_empty[step]
-        line = lines[idx]
-        is_intro = step < intro_count
-        return state, render_guess_line(
-            line, step, intro_count, state, is_intro=is_intro
-        )
-
-    state["finished"] = True
-    return state, render_final(lines, state)
-
-
-# --- Step action callback ---
-def _apply_guessing_actions(state, *, step_val, first_letter, reveal, know, dont_know):
-    """Apply guessing-stage interactions to the state and return it.
-
-    Interaction flags are keyword-only to avoid too-many-positional-arguments
-    pylint warnings while keeping call sites explicit.
-    """
-    if first_letter and any(first_letter):
-        state["show_first_letter"] = True
-    if reveal and any(reveal):
-        state["revealed"] = True
-    if know and any(know):
-        state.setdefault("results", []).append(True)
-        state["step"] = step_val + 1
-        state["show_first_letter"] = False
-        state["revealed"] = False
-    if dont_know and any(dont_know):
-        state.setdefault("results", []).append(False)
-        state["step"] = step_val + 1
-        state["show_first_letter"] = False
-        state["revealed"] = False
-    return state
-
-
-def _handle_back_action(state, step_val, intro_count, back):
-    """Handle back button action. Returns (state, handled_bool)."""
-    if back and any(back):
-        if step_val > intro_count:
-            state["step"] = step_val - 1
-            if results := state.get("results", []):
-                results.pop()
-                state["results"] = results
-            state["show_first_letter"] = False
-            # When going back to the previous guessed line, show it revealed
-            state["revealed"] = True
-            state["finished"] = False
-        elif step_val > 0:
-            state["step"] = step_val - 1
-        return state, True
-    return state, False
-
-
-def _handle_forward_interactions(
-    state, step_val, intro_count, *, reveal, first_letter, know, dont_know
-):
-    """Handle forward interactions (intro and guessing stage)."""
-    if step_val < intro_count:
-        if reveal and any(reveal):
-            state["step"] = step_val + 1
-        return state
-    return _apply_guessing_actions(
-        state,
-        step_val=step_val,
-        first_letter=first_letter,
-        reveal=reveal,
-        know=know,
-        dont_know=dont_know,
-    )
-
-
-@callback(
-    output=Output("training-state", "data", allow_duplicate=True),
-    inputs={
-        "reveal": Input({"type": "reveal-btn", "index": dash.ALL}, "n_clicks"),
-        "first_letter": Input(
-            {"type": "first-letter-btn", "index": dash.ALL}, "n_clicks"
-        ),
-        "know": Input({"type": "know-btn", "index": dash.ALL}, "n_clicks"),
-        "dont_know": Input({"type": "dont-know-btn", "index": dash.ALL}, "n_clicks"),
-        "back": Input({"type": "back-btn", "index": dash.ALL}, "n_clicks"),
-    },
-    state={"training_state": State("training-state", "data")},
-    running=[
-        (
-            Output("training-step", "style"),
-            {"pointerEvents": "none", "opacity": 1},
-            {"pointerEvents": "auto", "opacity": 1},
-        )
-    ],
-    prevent_initial_call=True,
-)
-def step_action(*, reveal, first_letter, know, dont_know, back, training_state):
-    # Defensive defaults
-    training_state = training_state or {}
-    lines = training_state.get("lines", [])
-    non_empty = get_non_empty_indices(lines)
-    intro_count = INITIAL_INTRO if len(non_empty) > INITIAL_INTRO else 0
-    step_val = training_state.get("step", 0)
-
-    # Try back action first
-    training_state, handled = _handle_back_action(
-        training_state, step_val, intro_count, back
-    )
-    if handled:
-        return training_state
-
-    # Forward interactions (intro or guessing)
-    return _handle_forward_interactions(
-        training_state,
-        step_val,
-        intro_count,
-        reveal=reveal,
-        first_letter=first_letter,
-        know=know,
-        dont_know=dont_know,
-    )
-
-
-# --- Save stats callback ---
-@callback(
-    Output("user-training-stats", "data", allow_duplicate=True),
-    Input("training-state", "data"),
-    State("user-training-stats", "data"),
-    prevent_initial_call=True,
-)
-def save_training_stats(state, stats):
-    if not state.get("finished"):
-        return dash.no_update
-    if (
-        not state.get("song_title")
-        or not state.get("lines")
-        or not state.get("results")
-    ):
-        return dash.no_update
-    # Find line numbers where user clicked 'no'
-    non_empty = get_non_empty_indices(state["lines"])
-    intro_count = INITIAL_INTRO if len(non_empty) > INITIAL_INTRO else 0
-    guess_indices = non_empty[intro_count:]
-    guessed_lines = {line: state["results"][i] for i, line in enumerate(guess_indices)}
-    # Compose training record
-    record = {
-        "song_title": state["song_title"],
-        "timestamp": datetime.now(),
-        "guessed_lines": guessed_lines,
+    function(stats) {
+        return JSON.stringify(stats || []);
     }
-    # Append to stats
-    stats = stats or []
-    stats.append(record)
-    return stats
+    """,
+    Output("training-step", "data-training-stats"),
+    Input("user-training-stats", "data"),
+)
+
+
+@callback(
+    Output("training-step", "data-lyrics"),
+    Input("dropdown-song-training-yes-no", "value"),
+)
+def load_selected_song_lyrics(song_title):
+    """Send only the selected song's lyrics to the browser."""
+    return serialize_song_lyrics(song_title, include_lines=True)
 
 
 @callback(

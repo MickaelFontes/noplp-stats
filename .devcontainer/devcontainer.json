@@ -2,9 +2,11 @@
 	"name": "Python 3, Poetry",
 	"build": { "dockerfile": "Dockerfile" },
 	// Features to add to the dev container. More info: https://containers.dev/features.
-	// "features": {
-	// 	"ghcr.io/devcontainers-extra/features/poetry:2": {}
-	// },
+	"features": {
+		// see https://github.com/orgs/github/packages/container/package/copilot-host%2Fcopilotd
+		// and https://docs.github.com/en/enterprise-cloud@latest/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/create-a-custom-environment#1-configure-the-codespace
+		"ghcr.io/github/copilot-host/copilotd@sha256:a65d6a62111a2f3994311ce3c9fd30a6fcd819f5f9bd934b869fc0fe4a1e47ab": {} // 1.0.20
+	},
 	"customizations": {
 		"vscode": {
 			"extensions": [
