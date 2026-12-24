@@ -16,7 +16,7 @@ from noplp.exceptions import ScrapperGetPageError
 API_PAGE_ENDPOINT = "https://n-oubliez-pas-les-paroles.fandom.com/fr/rest.php/v1/page/"
 WIKI_REQUESTS_PER_SECOND = 90
 WIKI_REQUEST_PERIOD_SECONDS = 60
-MAX_REQUEST_PERIOD_SECONDS = 16
+MAX_REQUEST_PERIOD_SECONDS = 240
 RECOVERY_SUCCESS_COUNT = 10
 MAX_ATTEMPTS = 3
 BACKOFF_BASE_SECONDS = 5
