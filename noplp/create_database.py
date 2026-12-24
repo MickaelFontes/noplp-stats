@@ -6,7 +6,6 @@ import json
 import time
 from datetime import timedelta
 from random import sample
-from urllib import parse
 
 import aiohttp
 import pandas as pd
@@ -21,8 +20,9 @@ from noplp.exceptions import (
     ScrapperProcessingPoints,
     ScrapperTypePageError,
 )
-from noplp.scrapper import Scrapper
+from noplp.scrapers.scrapper import Scrapper
 from noplp.song import Song
+from noplp.scrapers.wiki_api import create_wiki_rate_limiter
 from pages.utils import filter_date, get_time_limits
 
 
@@ -52,7 +52,7 @@ async def global_scrapping(test: bool) -> pd.DataFrame:
         full_page_list += get_all_page_list(common_song_page, test=False)
     full_page_list = list(set(full_page_list))
     all_songs: list[Song] = []
-    ratelimit = AsyncLimiter(5, 1)
+    ratelimit = create_wiki_rate_limiter()
 
     # Remove problematic and irrelevant songs
     if "Les feuilles mortes" in full_page_list:
@@ -137,10 +137,9 @@ async def individual_song_scrap(
     Returns:
         None: nothing.
     """
-    page_url = parse.quote(title, safe="")
     scrap = Scrapper(singer_required=True, ratelimit=ratelimit)
     try:
-        song = await scrap.get_song(page_url, session)
+        song = await scrap.get_song(title, session)
     except ScrapperTypePageError:
         print(f"'{title}' is NOT a relevant song page.")
     except ScrapperProcessingLyrics:

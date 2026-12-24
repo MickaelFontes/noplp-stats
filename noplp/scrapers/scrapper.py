@@ -1,9 +1,7 @@
 """Definition of the Scrapper class."""
 
-import json
 import re
 from datetime import date
-import asyncio
 
 import aiohttp
 import dateparser
@@ -20,6 +18,11 @@ from noplp.exceptions import (
     ScrapperTypePageError,
 )
 from noplp.song import Song
+from noplp.scrapers.wiki_api import (
+    API_PAGE_ENDPOINT as WIKI_API_PAGE_ENDPOINT,
+    create_wiki_rate_limiter,
+    fetch_wiki_page,
+)
 
 
 class Scrapper:
@@ -30,19 +33,19 @@ class Scrapper:
         data: A dictionnary of the data currently processed, obtained from the JSON API.
     """
 
-    API_PAGE_ENDPOINT = (
-        "https://n-oubliez-pas-les-paroles.fandom.com/fr/rest.php/v1/page/"
-    )
+    API_PAGE_ENDPOINT = WIKI_API_PAGE_ENDPOINT
 
     def __init__(
         self,
         singer_required: bool = False,
-        ratelimit: AsyncLimiter = AsyncLimiter(1, 1),
+        ratelimit: AsyncLimiter | None = None,
     ) -> None:
         self._title = ""
         self._data = {}
         self._singer_required = singer_required
-        self._ratelimit = ratelimit
+        self._ratelimit = (
+            ratelimit if ratelimit is not None else create_wiki_rate_limiter()
+        )
 
     def check_relevant_song_page(self) -> bool:
         """Perform some check to see if the page is a song page we want.
@@ -78,31 +81,11 @@ class Scrapper:
         Returns:
             song (Song): Song instance with the data obtained from the API
         """
-        # Retry logic: up to 3 attempts with an increasing delay between tries
-        last_exc: str | None = None
-        for attempt in range(1, 4):
-            try:
-                async with self._ratelimit:
-                    async with session.get(
-                        Scrapper.API_PAGE_ENDPOINT + page
-                    ) as response:
-                        if (status_code := response.status) == 200:
-                            text = await response.text()
-                            self._data = json.loads(text)
-                            break
-                        # record non-200 as an error message to possibly retry
-                        last_exc = f"name: {response.url} ; {status_code}" + \
-                                   f"\nHeaders: {response.headers}\nBody: {await response.text()}"
-            except aiohttp.ClientError as e:
-                last_exc = str(e)
-
-            if attempt < 3:
-                await asyncio.sleep(5 * 2 ** (attempt - 1))
-        else:
-            # all attempts failed
-            raise ScrapperGetPageError(
-                f"Failed to get page {page} after 3 attempts: {last_exc}"
-            )
+        if (
+            page_data := await fetch_wiki_page(page, session, self._ratelimit)
+        ) is None:
+            raise ScrapperGetPageError(f"Page {page} was not found.")
+        self._data = page_data
 
         # clean up source from problematic html tag
         soup = BeautifulSoup(self._data["source"], "html.parser")
@@ -290,10 +273,16 @@ class Scrapper:
                 "No dates section found by the regex." + f"\n{self._title}"
             )
         # Then extract each line with an occurence date
-        if regex_each_date := re.findall(r"#.*", section):
-            for song_date_line in regex_each_date:
+        if date_lines := re.findall(
+            r"#.*|\{\{\s*Date de sortie\|[^{}]*\}\}",
+            section,
+            flags=re.IGNORECASE,
+        ):
+            for song_date_line in date_lines:
                 if re.match(r"^#\S*$", song_date_line):  # empty line
                     continue
+                if song_date_line.startswith("{{"):
+                    song_date_line = self.process_date_template_line(song_date_line)
                 song_date_line = song_date_line.replace("'", "")
                 dates.append(self.process_date_line(song_date_line))
                 category, point = self.process_categories_line(song_date_line)
@@ -306,6 +295,55 @@ class Scrapper:
                 "No date lines found by the regex." + f"\n{self._title}"
             )
         return dates, categories, points, emissions
+
+    def process_date_template_line(self, line: str) -> str:
+        """Convert a Date de sortie template to the legacy occurrence-line format."""
+        fields = [field.strip() for field in line[2:-2].split("|")]
+        if len(fields) < 4 or fields[0].casefold() != "date de sortie":
+            raise ScrapperProcessingDates(
+                "Invalid Date de sortie template\n\n" + line + f"\n{self._title}"
+            )
+
+        parameters = {}
+        for field in fields[4:]:
+            if "=" in field:
+                name, value = field.split("=", 1)
+                parameters[name.strip().casefold()] = value.strip()
+
+        phase = parameters.get("phase", "").casefold()
+        if phase in {"10", "20", "30", "40", "50"}:
+            category_label = f"{phase} points"
+        elif phase in {"tiree_10", "tiree_20", "tiree_30", "tiree_40", "tiree_50"}:
+            category_label = "Tirée"
+        else:
+            category_label = {
+                "non_tiree": "Non tirée",
+                "finale": "Maestro",
+                "maestro": "Maestro",
+                "finale_100k": "Maestro à 100 000 €",
+                "maestro_100k": "Maestro à 100 000 €",
+                "mc": "Même chanson",
+            }.get(phase)
+            if category_label is None:
+                raise ScrapperProcessingPoints(
+                    "No known category for Date de sortie phase\n\n"
+                    + phase
+                    + f"\n{self._title}"
+                )
+
+        emission = parameters.get("émission", "").strip()
+        if emission.isdigit():
+            emission = f"{emission}e émission"
+
+        return " ".join(
+            (
+                fields[1],
+                fields[2],
+                fields[3],
+                emission,
+                category_label,
+            )
+        )
 
     def process_date_line(self, line: str) -> date:
         """Process a string line date to return the occurence date.
@@ -320,7 +358,9 @@ class Scrapper:
         Returns:
             date: Date of song occurence.
         """
-        if not (regex_date := re.search(r"\w+\s+\d+\w*\s+\w+\s+\d+", line)):
+        if not (
+            regex_date := re.search(r"(?:\w+\s+)?\d+\w*\s+\w+\s+\d+", line)
+        ):
             raise ScrapperProcessingDates(
                 "No date found in the provided line\n\n" + line + f"\n{self._title}"
             )
@@ -347,7 +387,9 @@ class Scrapper:
             Tuple[str, int]: category name, nb of points if any.
         """
         regex_known_categories = re.search(
-            r"(Même chanson|Maestro|Chanson piégée|Chanson à trou|Tirée|Chanson mots imposés)",
+            r"(?:Maestro\s*-\s*)?"
+            r"(Chanson cadeau|Encore et encore|Même chanson|Maestro|Chanson piégée|"
+            r"Chanson à trou|Tirée|Chanson mots imposés)",
             line,
             flags=re.IGNORECASE,
         )
