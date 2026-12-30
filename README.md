@@ -18,6 +18,29 @@ General statistics about *N'oubliez Pas Les Paroles*, including:
   * NOPLP Fandom lyrics, checked on the show (when available)
 * Training playground: write the song lyrics to learn them or check your knowledge (match against NOPLP Fandom lyrics)
 
+## Emission data refresh
+
+Run `poetry run python noplp/create_emissions_database.py` to read the global
+emission list and its month pages. The script writes three queryable tables:
+
+* `data/db_emissions.csv`: emission participants, winner, maestro win streak and
+  lifetime win count by maestro name, special-event metadata, and any
+  explicitly published maestro gain.
+* `data/db_emission_songs.csv`: song choices and performances by emission and
+  phase, including whether each song was selected.
+* `data/db_emission_mismatches.csv`: missing song-page occurrences and
+  differences in category, points, or emission number.
+
+Both wiki scrapers share the same API client and start at one request per
+second. When Cloudflare or the wiki API answers 429 (or a transient 5xx), the
+scrapers honor `Retry-After`, pause all concurrent requests together, and
+temporarily slow down before recovering gradually.
+
+Refresh `data/db_songs.csv` with the song database scraper before comparing
+pages. Maestro gain values stay blank when the emission page does not publish
+an explicit amount; they are not inferred from song selections. Wiki-derived
+CSV data remains under CC-BY-SA.
+
 ## Graph color convention
 
 Chart colors are defined centrally in `pages/colors.py`. Point categories keep
